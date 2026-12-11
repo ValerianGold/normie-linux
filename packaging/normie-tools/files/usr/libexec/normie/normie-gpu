@@ -143,6 +143,30 @@ def secure_boot_on():
     return "secureboot enabled" in capture(["mokutil", "--sb-state"]).stdout.lower()
 
 
+def _fingerprints(text):
+    """Every 'SHA1 Fingerprint' in some command's output, as lower-case hex without colons."""
+    return {re.sub(r"[^0-9a-f]", "", m.lower())
+            for m in re.findall(r"sha1 fingerprint\s*[:=]\s*([0-9a-fA-F:]+)", text, re.I)}
+
+
+def key_enrolled(path):
+    """Is this certificate already enrolled in Secure Boot's key list (the MOK list)?
+
+    Never trust mokutil's exit status for this: what `mokutil --test-key` returns for 'enrolled' and for
+    'not enrolled' is the opposite in different versions (a not-enrolled key reported success on Fedora 45
+    and the key was never enrolled, so the NVIDIA driver was rejected at the next boot). Compare fingerprints
+    instead, from the certificate itself and from the list mokutil prints. If that cannot be done, read what
+    mokutil says in words; if that is unclear too, say 'not enrolled', which only means asking once more."""
+    mine = _fingerprints(capture(["openssl", "x509", "-inform", "DER", "-in", path, "-noout",
+                                  "-fingerprint", "-sha1"]).stdout)
+    listed = capture(["mokutil", "--list-enrolled"])
+    if mine and listed.returncode == 0:
+        return bool(mine & _fingerprints(listed.stdout))
+    said = capture(["mokutil", "--test-key", path])
+    words = (said.stdout + said.stderr).lower()
+    return "already enrolled" in words and "not enrolled" not in words
+
+
 def repos_ok():
     return capture(["rpm", "-q", "rpmfusion-nonfree-release"]).returncode == 0
 
@@ -176,8 +200,7 @@ def make_plan():
         if missing:
             plan["kind"] = "build"
             plan["notes"].append("Driver installed but not built for: " + ", ".join(missing))
-        elif secure_boot_on() and capture(["mokutil", "--test-key", AKMODS_KEY]).returncode != 0 \
-                and os.path.exists(AKMODS_KEY):
+        elif secure_boot_on() and os.path.exists(AKMODS_KEY) and not key_enrolled(AKMODS_KEY):
             plan["kind"] = "enroll"
             plan["notes"].append("Secure Boot key is not enrolled yet.")
     return plan
@@ -214,7 +237,7 @@ def enroll_key():
     """Secure Boot: stage the key for enrollment with a one-time password."""
     if not secure_boot_on():
         return False
-    if not DRY and capture(["mokutil", "--test-key", AKMODS_KEY]).returncode == 0:
+    if not DRY and key_enrolled(AKMODS_KEY):
         say("INFO", "Secure Boot key is already enrolled")
         return False
     pending = capture(["mokutil", "--list-new"])

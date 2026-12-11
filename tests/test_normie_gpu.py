@@ -23,14 +23,29 @@ grep -qx "$2" "$FAKE/installed" 2>/dev/null && { echo "$2-1.0"; exit 0; }
 echo "package $2 is not installed"; exit 1
 ''',
     "modinfo": '#!/bin/sh\n# modinfo -k KVER -F version nvidia\ngrep -qx "$2" "$FAKE/modules" 2>/dev/null && { echo 595.58.03; exit 0; }\nexit 1\n',
+    # Real mokutil versions disagree about what --test-key's exit status means (Fedora 45's said "success" for a key
+    # that was NOT enrolled), so the fake can behave either way: $FAKE/testkey is "old" or "new".
     "mokutil": '''#!/bin/sh
 case "$1" in
   --sb-state) cat "$FAKE/sb" ;;
-  --test-key) grep -q enrolled "$FAKE/mok" 2>/dev/null && { echo "already enrolled"; exit 0; }; exit 1 ;;
+  --test-key)
+    if grep -q enrolled "$FAKE/mok" 2>/dev/null; then echo "$2 is already enrolled"; [ "$(cat $FAKE/testkey)" = old ] && exit 1; exit 0
+    else echo "$2 is not enrolled"; [ "$(cat $FAKE/testkey)" = old ] && exit 0; exit 1; fi ;;
+  --list-enrolled)
+    [ -e "$FAKE/nolist" ] && exit 1
+    echo "[key 1]"; echo "SHA1 Fingerprint: 2b:b0:10:e2:4d:94:c6:32:24:58:89:ba:aa:9e:d0:f3:d5:ef:1f:68"
+    echo "Certificate:"; echo "        Subject: CN=fedoraca"
+    grep -q enrolled "$FAKE/mok" 2>/dev/null && { echo "[key 2]"; echo "SHA1 Fingerprint: $(cat $FAKE/certfp | tr 'A-F' 'a-f')"; }
+    exit 0 ;;
   --list-new) grep -q pending "$FAKE/mok" 2>/dev/null && echo "SHA1 Fingerprint: aa:bb"; exit 0 ;;
   --generate-hash=*) echo '$6$fakehash' ;;
   *) echo "mokutil $*" >> "$FAKE/calls" ;;
 esac
+''',
+    # openssl x509 -inform DER -in KEY -noout -fingerprint -sha1
+    "openssl": '''#!/bin/sh
+[ -e "$FAKE/noopenssl" ] && exit 127
+echo "sha1 Fingerprint=$(cat $FAKE/certfp)"
 ''',
 }
 for name in ("dnf", "akmods", "kmodgenca", "grubby"):
@@ -73,6 +88,8 @@ class Env:
         w(f"{d}/modules", "\n".join(modules) + "\n")
         w(f"{d}/sb", sb + "\n")
         w(f"{d}/mok", mok)
+        w(f"{d}/testkey", "new")
+        w(f"{d}/certfp", "01:1A:72:9D:24:64:4C:8F:64:C0:A9:E5:43:A1:F4:86:9C:96:FA:4D")
         w(f"{d}/calls", "")
         for n, body in STUBS.items():
             path = f"{d}/bin/{n}"
@@ -148,21 +165,68 @@ class Planning(unittest.TestCase):
         self.assertEqual(rc, 10)
         self.assertIn("swap", out)
 
-    def test_secure_boot_key_not_enrolled(self):
+    def sb_env(self, mok, style="new", **files):
         e = Env(self.GPU_NEW, installed=["akmod-nvidia"], modules=["6.20.1-100.fc45.x86_64"],
-                sb="SecureBoot enabled", mok="")
+                sb="SecureBoot enabled", mok=mok)
         w(f"{e.fake}/key.der", "x")
+        w(f"{e.fake}/testkey", style)
+        for name in files:
+            w(f"{e.fake}/{name}", "")
         e.env["NORMIE_AKMODS_KEY"] = f"{e.fake}/key.der"
-        rc, out = e.run("plan")
+        return e
+
+    def test_secure_boot_key_not_enrolled(self):
+        rc, out = self.sb_env("").run("plan")
         self.assertEqual(rc, 10)
         self.assertIn("Action needed: enroll", out)
 
     def test_secure_boot_key_already_enrolled_needs_nothing(self):
-        e = Env(self.GPU_NEW, installed=["akmod-nvidia"], modules=["6.20.1-100.fc45.x86_64"],
-                sb="SecureBoot enabled", mok="enrolled")
-        w(f"{e.fake}/key.der", "x")
-        e.env["NORMIE_AKMODS_KEY"] = f"{e.fake}/key.der"
+        self.assertEqual(self.sb_env("enrolled").run("plan")[0], 0)
+
+    def test_the_answer_does_not_depend_on_what_this_mokutil_returns_for_test_key(self):
+        # the bug: a mokutil whose --test-key exits 0 for a key that is NOT enrolled made us skip enrollment forever
+        for style in ("old", "new"):
+            rc, out = self.sb_env("", style).run("plan")
+            self.assertEqual(rc, 10, f"{style}: {out}")
+            self.assertIn("Action needed: enroll", out)
+            self.assertEqual(self.sb_env("enrolled", style).run("plan")[0], 0, style)
+
+    def test_other_keys_in_the_list_do_not_count(self):
+        # the real machine's list held only Fedora's own CA; our key was missing
+        rc, out = self.sb_env("", "old").run("plan")
+        self.assertEqual(rc, 10, out)
+
+    def test_fingerprints_match_whatever_the_letter_case_or_colons(self):
+        e = self.sb_env("enrolled")
+        w(f"{e.fake}/certfp", "01:1a:72:9d:24:64:4c:8f:64:c0:a9:e5:43:a1:f4:86:9c:96:fa:4d")
         self.assertEqual(e.run("plan")[0], 0)
+
+    def test_without_openssl_or_the_list_it_reads_what_mokutil_says(self):
+        for how in ("noopenssl", "nolist"):
+            self.assertEqual(self.sb_env("", "old", **{how: ""}).run("plan")[0], 10, how)
+            self.assertEqual(self.sb_env("enrolled", "old", **{how: ""}).run("plan")[0], 0, how)
+
+    def test_enrolling_stages_the_key_and_shows_a_password_when_the_old_style_mokutil_lies(self):
+        import contextlib
+        import importlib.machinery
+        import importlib.util
+        import io
+        from unittest import mock
+        e = self.sb_env("", "old")
+        # never write a .pyc next to the script: it would end up inside the package folder
+        with mock.patch.dict(os.environ, e.env), mock.patch.object(sys, "argv", ["normie-gpu"]), \
+                mock.patch.object(sys, "dont_write_bytecode", True):
+            loader = importlib.machinery.SourceFileLoader("normie_gpu_under_test", GPU)
+            spec = importlib.util.spec_from_loader(loader.name, loader)
+            mod = importlib.util.module_from_spec(spec)
+            loader.exec_module(mod)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                staged = mod.enroll_key()
+        self.assertTrue(staged, out.getvalue())
+        self.assertRegex(out.getvalue(), r"MOK\|\d{8}")
+        self.assertNotIn("already enrolled", out.getvalue())
+        self.assertIn("mokutil --import", e.calls())
 
     def test_quiet_hides_info(self):
         rc, out = Env(self.GPU_NEW).run("plan", "--quiet")

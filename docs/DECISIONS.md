@@ -161,3 +161,10 @@ fix reaches installed systems through the same Copr update as the branding packa
 files. The package depends on `python3-pyqt6`, `polkit`, `curl`, `flatpak`, `pciutils` and `mokutil`. `/etc` files are
 `%config(noreplace)`. The dependency-name list is not affected: the exporter skips `normie-*` names. Chosen over
 fetching scripts from GitHub because the package is signed and verified by dnf.
+
+## D-22 Key enrollment is judged by fingerprint, not by mokutil's exit status: DECIDED
+`mokutil --test-key` returns opposite exit codes for "enrolled" and "not enrolled" in different versions; Fedora 45's
+returned success for a key that was not enrolled, so the key was never staged and Secure Boot rejected the NVIDIA
+driver. `normie-gpu` now compares the certificate's SHA-1 fingerprint (`openssl`) with `mokutil --list-enrolled`, falls
+back to mokutil's words, and when unsure treats the key as not enrolled (the cost is asking once more). The test
+double for mokutil now behaves both ways so this cannot come back unnoticed.

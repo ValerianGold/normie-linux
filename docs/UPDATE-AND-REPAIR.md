@@ -101,7 +101,15 @@ button now does everything, the driver included, in a single run. The cost: a ne
 driver until the button is pressed once (the daily reminder only nudges after 14 days).
 
 Secure Boot cannot be fully silent. The window shows a one-time password; after the restart
-a blue screen asks the user to "Enroll MOK" and type it.
+a blue screen asks the user to "Enroll MOK" and type it. If the blue screen is skipped, or the key was never staged,
+Secure Boot rejects the driver and the screen stays black, because the NVIDIA setup also turns the open-source driver
+off.
+
+Whether the key is already enrolled is decided by comparing the certificate's SHA-1 fingerprint with the list that
+`mokutil --list-enrolled` prints, never by the exit status of `mokutil --test-key`: that status means opposite things in
+different mokutil versions. On Fedora 45 it said "success" for a key that was not enrolled, so enrollment was skipped,
+and the first real Secure Boot install ended with a signed driver that was never trusted (found 2026-12-11; fixed in
+`normie-tools` 0.1-3, `D-22`).
 
 Packages installed (current branch): `akmod-nvidia xorg-x11-drv-nvidia
 xorg-x11-drv-nvidia-libs.i686 xorg-x11-drv-nvidia-cuda libva-nvidia-driver(.i686)`. The
@@ -128,7 +136,8 @@ python3 -m unittest discover -s tests -v
 
 ## Not yet verified (be honest with yourself before relying on it)
 
-- Never run on a real NVIDIA card, a real Secure Boot enrollment, or the real `pkexec` prompt.
+- Run on one real NVIDIA PC with Secure Boot off (works). A real Secure Boot enrollment has not yet been completed
+  end to end (the first attempt found the `--test-key` bug above); the real `pkexec` prompt has not been exercised.
 - The window (`normie-update-gui`) has not been run at all: there was no Qt in the environment it was written in.
 - `dnf install --skip-unavailable`, `grubby --set-default` and the `mokutil --generate-hash` /
   `--hash-file` flow are used as documented but unconfirmed on Fedora 45.

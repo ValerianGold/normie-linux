@@ -5,7 +5,7 @@
 
 Name:           normie-tools
 Version:        %{tools_version}
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Normie Linux Update & Repair tools
 License:        GPL-3.0-or-later
 BuildArch:      noarch
@@ -20,6 +20,7 @@ Requires:       curl
 Requires:       flatpak
 Requires:       pciutils
 Requires:       mokutil
+Requires:       openssl
 
 %description
 The Update & Repair application and the scripts it runs as administrator, the "time to update" reminder,
@@ -57,6 +58,8 @@ cp -a files/. %{buildroot}/
 %{_datadir}/polkit-1/actions/org.normielinux.update.policy
 
 %changelog
+* Fri Dec 11 2026 Normie Linux contributors <noreply@invalid> - 0.1-3
+- Fix Secure Boot: decide whether the signing key is enrolled by fingerprint, not by mokutil's exit status
 * Fri Nov 27 2026 Normie Linux contributors <noreply@invalid> - 0.1-2
 - Remove the separate NVIDIA prompt at first login; Update & Repair already sets up the driver in its normal run
 * Wed Nov 25 2026 Normie Linux contributors <noreply@invalid> - 0.1-1
