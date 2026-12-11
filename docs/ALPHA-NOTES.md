@@ -60,6 +60,10 @@ python3 tools/validate-kiwi.py      # fast structural check, no root needed
 tools/build.sh Normie-Full-Live     # builds the full ISO
 ```
 
+## Credits
+
+Logo: **Designed by Magnific** ([www.magnific.com](https://www.magnific.com)); see `NOTICE.md`.
+
 ## Reporting problems
 
 Use the issue forms. "An app or game will not run" is the most useful one: a missing library is usually a

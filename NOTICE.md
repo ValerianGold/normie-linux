@@ -24,10 +24,12 @@ Publishing only this source repository is fine now.
 
 ## The Normie Linux logo
 
-The logo in `branding/` (a white N with pixel flames on a dark badge) is original artwork made for this
-project. It contains no Fedora artwork. It is covered by the same license as the rest of the project.
+The logo in `branding/normie-logo.svg` (a flame) is **Designed by Magnific** ([www.magnific.com](https://www.magnific.com)).
+It is used under Magnific's licence terms, which require that credit (attribution) on the free plan, so the credit
+is shown in the README, the release notes and here. It is not covered by this project's GPL licence, and Magnific
+says that who owns AI-generated images is not settled in every country. It contains no Fedora artwork.
 The wallpaper, icons and installer images under `packaging/` are generated from it
-(`packaging/make-assets.py`) and are covered the same way. `packaging/normie-release/` is derived from
+(`packaging/make-assets.py`), so the same credit applies to them. `packaging/normie-release/` is derived from
 Fedora's `generic-release` package (MIT licence, `packaging/normie-release/LICENSE`).
 
 ## Third-party software

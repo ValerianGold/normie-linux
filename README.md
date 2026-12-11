@@ -57,3 +57,6 @@ tools/build.sh                      # builds the Normie-Live ISO (Milestone 1)
 ## License
 
 GPL-3.0-or-later, inherited from the Fedora KIWI descriptions this project builds on. See `COPYING`.
+
+The logo is not part of that licence: **Designed by Magnific** ([www.magnific.com](https://www.magnific.com)).
+See `NOTICE.md`.

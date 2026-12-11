@@ -36,9 +36,13 @@ class FrontPage(unittest.TestCase):
         self.assertIn("docs/ALPHA-NOTES.md", text)
         self.assertNotIn("no public ISOs", text)
 
-    def test_notice_says_the_logo_is_original(self):
+    def test_notice_credits_where_the_logo_came_from(self):
         text = read("NOTICE.md")
-        self.assertIn("original artwork", text)
+        for needed in ("Designed by Magnific", "www.magnific.com"):
+            self.assertIn(needed, text)
+        self.assertNotIn("original artwork", text)      # it is not ours, so it must not say so
+        for page in ("README.md", "docs/ALPHA-NOTES.md"):
+            self.assertIn("Designed by Magnific", read(page), page)
         self.assertIn("not affiliated", text.lower())
 
 

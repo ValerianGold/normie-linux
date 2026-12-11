@@ -3,7 +3,7 @@
 `normie-logo.svg` is the logo. The system uses it through the `normie-logos` package for the Start button, the boot and
 installer screens, `/etc/os-release` (`LOGO=`), the About page and the GitHub page. It contains no Fedora artwork.
 
-Source and licence: see `NOTICE.md`.
+Source and licence: **Designed by Magnific** ([www.magnific.com](https://www.magnific.com)); see `NOTICE.md`.
 
 ## Rules for the file
 
